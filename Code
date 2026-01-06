@@ -86,46 +86,53 @@ void readEncoders() {
 }
 
 float linearPID(float target) {
-  if (type == "linear") {
-    double dtMillis = (double)(millis() - lastTime);
-    float dt = dtMillis / 1000;
-    float distanceTraveledAVG = (distanceTraveledL + distanceTraveledR) / 2;
-    double error = target - distanceTraveledAVG;
-    integral += error * dt;
-    double derivative = (error - lastError) / dt;
-    Serial.print("Left: ");
-    Serial.print(distanceTraveledL);
-    Serial.print("| Right: ");
-    Serial.print(distanceTraveledR);
-    Serial.print("| AVG: ");
-    Serial.println(distanceTraveledAVG);
-    Serial.print("Error: ");
-    Serial.println(error);
-    float output = (kp * error) + (ki * integral) + (kd * derivative);
-    output = constrain(output, -255, 255);
-    lastError = error;
-    lastTime = millis();
-    if (error <= 0.5) {
-      integral = 0;
-      brake();
-      return 0;
-    }
-    return output;
-  }
-  else {
-    return 0; 
-  }
-}
+  unsigned long now = millis();
+  float dt = (now - lastTime) / 1000.0;
+  if (dt <= 0) return 0;
 
+  float distanceAVG = (distanceTraveledL + distanceTraveledR) * 0.5;
+  float error = target - distanceAVG;
+  
+  Serial.print("Left: ");
+  Serial.print(distanceTraveledL);
+  Serial.print("| Right: ");
+  Serial.print(distanceTraveledR);
+  Serial.print("| AVG: ");
+  Serial.println(distanceTraveledAVG);
+  Serial.print("Error: ");
+  Serial.println(error);
+
+  if (abs(error) < 0.5) {
+    brake();
+    integral = 0;
+    return 0;
+  }
+
+  integral += error * dt;
+  float derivative = (error - lastError) / dt;
+
+  float output = (kp * error) + (ki * integral) + (kd * derivative);
+
+  const int MIN_PWM = 30;
+  if (output > 0) output = max(output, (float)MIN_PWM);
+  if (output < 0) output = min(output, -(float)MIN_PWM);
+
+  output = constrain(output, -255, 255);
+
+  lastError = error;
+  lastTime = now;
+
+  return output;
+}
 void loop() {
-  int buttonState = digitalRead(buttonPin);
-  if (buttonState == LOW) {
+  if (digitalRead(buttonPin) == LOW) {
     stopped = false;
   }
-  readEncoders();
-  uint8_t SPEED = linearPID(50);
-  if (stopped == false) {
-     move(SPEED);
-  } 
 
+  readEncoders();
+  int SPEED = (int)linearPID(50);
+
+  if (!stopped) {
+    move(SPEED);
+  }
 }
